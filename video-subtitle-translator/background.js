@@ -33,3 +33,73 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   );
   return true; // 非同步回應
 });
+
+// ── 語音辨識（沒有字幕的影片）────────────────────────────────────
+// popup 取得分頁聲音的 streamId → 這裡開 offscreen 頁面跑 Whisper → 文字轉送給該分頁
+let pendingStart = null;
+let asrTabId = null;
+
+const getAsrTab = async () => {
+  if (asrTabId == null) asrTabId = (await chrome.storage.session.get('asrTabId')).asrTabId ?? null;
+  return asrTabId;
+};
+const setStatus = s => chrome.storage.session.set({ asr: { ...s, at: Date.now() } });
+
+async function hasOffscreen() {
+  try { return await chrome.offscreen.hasDocument(); }
+  catch { return (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length > 0; }
+}
+
+async function startAsr({ tabId, streamId, model, language }) {
+  asrTabId = tabId;
+  await chrome.storage.session.set({ asrTabId: tabId });
+  await setStatus({ state: 'starting' });
+  const cfg = { type: 'offscreen-start', streamId, model, language };
+  if (await hasOffscreen()) {
+    chrome.runtime.sendMessage(cfg).catch(() => {});
+  } else {
+    pendingStart = cfg; // 等 offscreen 頁面說 ready 再送
+    await chrome.offscreen.createDocument({
+      url: 'offscreen.html',
+      reasons: ['USER_MEDIA'],
+      justification: '擷取分頁聲音，在本機做語音辨識產生字幕',
+    });
+  }
+}
+
+async function stopAsr() {
+  const tabId = await getAsrTab();
+  chrome.runtime.sendMessage({ type: 'offscreen-stop' }).catch(() => {});
+  if (tabId != null) chrome.tabs.sendMessage(tabId, { type: 'vst-asr-stop' }).catch(() => {});
+  asrTabId = null;
+  await chrome.storage.session.remove('asrTabId');
+  await setStatus({ state: 'idle' });
+  setTimeout(async () => { if (await hasOffscreen()) chrome.offscreen.closeDocument().catch(() => {}); }, 500);
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  switch (msg && msg.type) {
+    case 'asr-start':
+      startAsr(msg).then(() => sendResponse({ ok: true }), e => sendResponse({ ok: false, error: String(e) }));
+      return true;
+    case 'asr-stop':
+      stopAsr().then(() => sendResponse({ ok: true }));
+      return true;
+    case 'offscreen-ready':
+      if (pendingStart) { chrome.runtime.sendMessage(pendingStart).catch(() => {}); pendingStart = null; }
+      break;
+    case 'asr-status':
+      setStatus(msg);
+      if (msg.state === 'stopped' || msg.state === 'error') {
+        getAsrTab().then(id => id != null && chrome.tabs.sendMessage(id, { type: 'vst-asr-stop' }).catch(() => {}));
+      }
+      break;
+    case 'asr-text':
+      getAsrTab().then(id => {
+        if (id != null) chrome.tabs.sendMessage(id, { type: 'vst-asr', text: msg.text, partial: msg.partial }).catch(() => {});
+      });
+      break;
+  }
+});
+
+chrome.tabs.onRemoved.addListener(async tabId => { if (tabId === await getAsrTab()) stopAsr(); });

@@ -9,7 +9,17 @@
     select, input[type=range] { flex: 1; max-width: 140px; }
     select { padding: 4px; border-radius: 6px; border: 1px solid #d1d5db; }
     .hint { font-size: 12px; color: #6b7280; margin-top: 12px; line-height: 1.5; }
+    hr { border: none; border-top: 1px solid #e5e7eb; margin: 14px 0 10px; }
+    h2 { font-size: 14px; margin: 0 0 6px; }
+    #asrBtn { width: 100%; margin-top: 6px; padding: 8px; border: none; border-radius: 8px; background: #4f46e5; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    #asrBtn:hover { background: #4338ca; }
+    #asrBtn.stop { background: #dc2626; }
+    #asrBtn:disabled { opacity: .6; cursor: default; }
+    .status { font-size: 12px; margin-top: 8px; min-height: 16px; color: #374151; line-height: 1.5; }
+    .status.error { color: #dc2626; }
     @media (prefers-color-scheme: dark) {
+      hr { border-top-color: #374151; }
+      .status { color: #d1d5db; }
       body { background: #1f2937; color: #f3f4f6; }
       select { background: #111827; color: #f3f4f6; border-color: #4b5563; }
       .hint { color: #9ca3af; }
@@ -41,6 +51,33 @@
   </label>
   <label>字級 <input type="range" id="fontSize" min="14" max="44" step="2" /></label>
   <div class="hint">記得先在影片播放器裡把「字幕 / CC」打開，擴充功能會把那條字幕即時翻譯出來。</div>
+
+  <hr />
+  <h2>🎙️ 沒有字幕的影片</h2>
+  <div class="hint" style="margin-top:0">聽影片聲音，在你的電腦上用 Whisper 辨識成字幕再翻譯。聲音不會上傳。</div>
+  <label>辨識模型
+    <select id="asrModel">
+      <option value="tiny">快速（約 40MB）</option>
+      <option value="base">平衡（約 80MB）</option>
+      <option value="small">準確（約 250MB，較吃效能）</option>
+    </select>
+  </label>
+  <label>影片語言
+    <select id="asrLang">
+      <option value="">自動偵測</option>
+      <option value="en">English</option>
+      <option value="ja">日本語</option>
+      <option value="ko">한국어</option>
+      <option value="zh">中文</option>
+      <option value="vi">Tiếng Việt</option>
+      <option value="th">ภาษาไทย</option>
+      <option value="id">Bahasa Indonesia</option>
+      <option value="es">Español</option>
+      <option value="fr">Français</option>
+    </select>
+  </label>
+  <button id="asrBtn" type="button">開始聽寫這個分頁</button>
+  <div id="asrStatus" class="status"></div>
   <script src="popup.js"></script>
 </body>
 </html>

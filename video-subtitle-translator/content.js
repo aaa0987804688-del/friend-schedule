@@ -92,6 +92,31 @@
     return null;
   }
 
+  // 語音辨識（沒有字幕的影片）：background.js 送來的文字
+  let asr = { text: '', partial: false, at: 0 };
+  const ASR_HOLD_MS = 7000; // 沒有新句子時，字幕停留多久
+
+  function biggestVideo() {
+    let best = null, area = 0;
+    for (const v of document.querySelectorAll('video')) {
+      const r = v.getBoundingClientRect();
+      if (r.width * r.height > area) { best = v; area = r.width * r.height; }
+    }
+    return best;
+  }
+
+  function fromAsr() {
+    if (!asr.text || Date.now() - asr.at > ASR_HOLD_MS) return null;
+    const video = biggestVideo();
+    const siteBox = site && document.querySelector(site.container);
+    if (video) return { container: siteBox || video.parentElement, text: asr.text, partial: asr.partial };
+    // 頁面上沒有 <video>（例如影片在 iframe 外的播放器或純音訊）：只在最上層頁面固定顯示在畫面下方
+    if (window.top === window && !document.querySelector('iframe')) {
+      return { container: document.body, text: asr.text, partial: asr.partial, fixed: true };
+    }
+    return null;
+  }
+
   function releaseTracks() {
     for (const t of ownedTracks) if (t.mode === 'hidden') t.mode = 'showing';
     ownedTracks.clear();
@@ -108,6 +133,7 @@
         width:max-content;max-width:90%;text-align:center;pointer-events:none;
         font-family:system-ui,-apple-system,'Segoe UI','PingFang TC','Microsoft JhengHei',sans-serif}
       .__vst-overlay:empty{display:none}
+      .__vst-overlay.__vst-fixed{position:fixed;bottom:8%}
       .__vst-line{display:inline-block;margin:2px 0;padding:2px 10px;border-radius:6px;
         background:rgba(8,8,8,.75);color:#fff;line-height:1.4;white-space:pre-line;font-size:${S.fontSize}px}
       .__vst-orig{font-size:${Math.round(S.fontSize * 0.75)}px;color:#e5e5e5}
@@ -117,10 +143,11 @@
     if (!style.isConnected) (document.head || document.documentElement).appendChild(style);
   }
 
-  function ensureOverlay(container) {
+  function ensureOverlay(container, fixed) {
     if (!overlay) { overlay = document.createElement('div'); overlay.className = '__vst-overlay notranslate'; overlay.setAttribute('translate', 'no'); }
+    overlay.classList.toggle('__vst-fixed', !!fixed);
     if (overlay.parentNode !== container) {
-      if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+      if (!fixed && getComputedStyle(container).position === 'static') container.style.position = 'relative';
       container.appendChild(overlay);
     }
     return overlay;
@@ -137,11 +164,12 @@
 
   function render(cur) {
     if (!cur) { overlay?.remove(); lastRender = ''; return; }
-    const trans = cur.text ? lookup(cur.text) : null;
-    const sig = [cur.text, trans, S.mode, S.fontSize].join('\u0002');
+    // 暫定字幕（還在講的句子）只顯示原文，等整句辨識完才翻譯，避免一直重翻
+    const trans = cur.text && !cur.partial ? lookup(cur.text) : null;
+    const sig = [cur.text, trans, cur.partial, S.mode, S.fontSize].join('\u0002');
     if (sig === lastRender && overlay?.parentNode === cur.container) return;
     lastRender = sig;
-    const el = ensureOverlay(cur.container);
+    const el = ensureOverlay(cur.container, cur.fixed);
     el.replaceChildren();
     if (!cur.text) return;
     if (S.mode === 'bilingual') el.appendChild(line('__vst-orig', cur.text));
@@ -152,9 +180,18 @@
   // ── 主迴圈 ──────────────────────────────────────────────────────
   function tick() {
     if (!S.enabled) return;
+    const fromAsrNow = fromAsr();
+    if (fromAsrNow) { render(fromAsrNow); return; }
     if (!document.querySelector('video')) { render(null); return; }
     render((site && fromSite()) || fromTextTracks());
   }
+
+  try {
+    chrome.runtime.onMessage.addListener(msg => {
+      if (msg?.type === 'vst-asr') asr = { text: msg.text, partial: !!msg.partial, at: Date.now() };
+      if (msg?.type === 'vst-asr-stop') asr = { text: '', partial: false, at: 0 };
+    });
+  } catch {}
 
   function applySettings() {
     updateStyle();

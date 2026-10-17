@@ -1,10 +1,19 @@
 {
   "manifest_version": 3,
   "name": "影片字幕即時翻譯",
-  "version": "1.0.0",
-  "description": "看影片時即時把字幕翻譯成你選的語言，顯示雙語字幕（YouTube、Netflix、Bilibili 及一般 HTML5 影片）。",
-  "permissions": ["storage"],
-  "host_permissions": ["https://translate.googleapis.com/*"],
+  "version": "1.1.0",
+  "description": "看影片時即時把字幕翻譯成你選的語言；沒有字幕的影片可用本機語音辨識（Whisper）產生字幕。",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage", "tabCapture", "offscreen"],
+  "host_permissions": [
+    "https://translate.googleapis.com/*",
+    "https://huggingface.co/*",
+    "https://*.huggingface.co/*",
+    "https://*.hf.co/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
   "background": { "service_worker": "background.js" },
   "action": { "default_title": "影片字幕即時翻譯", "default_popup": "popup.html" },
   "content_scripts": [
